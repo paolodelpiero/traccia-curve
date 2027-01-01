@@ -82,7 +82,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 <p class="dim"><small>Scorri il dito sul grafico: il punto si muove sulla mappa.</small></p>
 <div class="sum" id="sum"></div>
 <div class="box"><h2>Dati dell'auto da MHD</h2><p id="mst"></p><p id="merr" role="status"></p><div class="row"><label class="btn">Aggancia log CSV<input id="mf" type="file" accept=".csv,text/csv,text/plain" multiple></label><button id="mdel">Stacca</button></div>
-<details style="margin-top:16px"><summary>Come fare il log</summary><p>In MHD attiva Speed, RPM, Accel Ped. Pos. e Gear, avvia il log manuale prima di partire e fermalo all'arrivo. MHD deve girare su un secondo telefono: sullo stesso iPhone una delle due app andrebbe in pausa. Poi condividi il CSV su questo telefono e aggancialo qui: l'orario lo allinea l'app, confrontando le velocità.</p></details></div>
+<details style="margin-top:16px"><summary>Come fare il log</summary><p>In MHD attiva RPM e Accel Ped. Pos., e se ci sono anche Speed e Gear: senza, l'app allinea con i giri e ricava la marcia da sola. Togli i canali che non ti servono, avvia il log manuale prima di partire e fermalo all'arrivo. MHD deve girare su un secondo telefono: sullo stesso iPhone una delle due app andrebbe in pausa. Poi condividi il CSV su questo telefono e aggancialo qui: l'orario lo allinea l'app, confrontando le velocità.</p></details></div>
 <details><summary>Qualità dei dati</summary><p id="qual"></p></details>
 <div class="row" style="margin-top:22px"><button id="ren">Rinomina</button><button id="exp">Esporta</button><button id="del">Elimina</button></div>
 <form id="rf" class="row" hidden style="margin-top:12px"><input id="rn" aria-label="Nome della strada" style="flex:1;font:16px Barlow,sans-serif;min-height:44px;padding:8px 12px;background:var(--up);color:var(--ink);border:1px solid var(--line);border-radius:10px"><button>Salva</button></form>
@@ -338,20 +338,39 @@ function parseMHD(text) {
   const C={t:find(/^time/i),speed:find(/^(vehicle |veh\.? )?speed/i),ped:find(/^accel.*ped/i),rpm:find(/^(rpm|engine speed)/i),gear:find(/^gear/i)}, o={t:[],speed:[],ped:[],rpm:[],gear:[]};
   for(const l of L.slice(h+1)){ const c=l.split(D), t=num(c[C.t]); if(isNaN(t)||(o.t.length&&t<=o.t[o.t.length-1])) continue; o.t.push(t); for(const k of ['speed','ped','rpm','gear']) o[k].push(C[k]<0?NaN:num(c[C[k]])); }
   const n=o.t.length; if(n<30) return {error:'Il log è troppo corto.'}; if((o.t[n-1]-o.t[0])/n>5) o.t=o.t.map(t=>t/1000);
-  for(const k of ['speed','ped','rpm','gear']){ let last=o[k].find(x=>!isNaN(x)); if(last==null) o[k]=null; else o[k]=o[k].map(x=>isNaN(x)?last:(last=x)); }
-  if(!o.speed&&!o.ped) return {error:'Nel log mancano sia Speed sia Accel Ped. Pos.: attivane almeno uno in MHD, meglio Speed.'};
+  for(const k of ['speed','ped','rpm','gear']){ let last=o[k].find(x=>!isNaN(x)); if(last==null||o[k].every(x=>isNaN(x)||x===0)) o[k]=null; else o[k]=o[k].map(x=>isNaN(x)?last:(last=x)); }
+  if(!o.speed&&!o.rpm&&!o.ped) return {error:'Nel log mancano Speed, RPM e Accel Ped. Pos.: attivali in MHD.'};
   return o;
 }
-// trova da solo lo sfasamento fra i due orologi confrontando la velocita' (o il pedale con l'accelerazione)
+// griglia regolare; dentro i buchi del log (oltre 1 s) resta vuoto
+function gridMHD(m, key, t) { const y=interp(m.t,m[key],t); let j=0; for(let i=0;i<t.length;i++){ while(j<m.t.length-2&&m.t[j+1]<t[i]) j++; if(t[i]<m.t[0]||t[i]>m.t[m.t.length-1]||m.t[j+1]-m.t[j]>1) y[i]=NaN; } return y; }
+// Trova da solo lo sfasamento fra i due orologi. Con Speed confronta le velocita'; senza, confronta come cambiano i giri
+// (a marcia inserita giri e velocita' crescono nella stessa proporzione) e il pedale con l'accelerazione.
+// quota di campioni in cui giri/velocita' cade su un rapporto del cambio: alta solo se il log e' di questa guida
+const RATIO=[4.06,2.40,1.58,1.19,1,.87].map(x=>x*3.08*60/(2*Math.PI));
+function gearFit(q) { let b=[0,.31]; if(q.length<40) return b; for(let R=.285;R<=.345;R+=.0025){ let c=0; for(const x of q) if(RATIO.some(k=>Math.abs(Math.log(x*R/k))<.035)) c++; if(c/q.length>b[0]) b=[c/q.length,R]; } return b; }
 function alignMHD(run, m) {
-  const by=m.speed?'speed':'ped', fit=(step,lo,hi)=>{ const k=Math.round(step/DT), A=(by==='speed'?run.v:smooth(run.lon,.3)).filter((_,i)=>i%k===0), t0=m.t[0], n=Math.floor((m.t[m.t.length-1]-t0)/step), B=interp(m.t,m[by],Float64Array.from({length:n},(_,i)=>t0+i*step)), need=.6*Math.min(A.length,n); let best={r:-1};
-    for(let L=Math.max(-n,Math.round(lo/step));L<=Math.min(A.length,Math.round(hi/step));L++){ const a=Math.max(0,L),b=Math.min(A.length,L+n),c=b-a; if(c<need||c*step<15) continue; let sa=0,sb=0,aa=0,bb=0,ab=0; for(let i=a;i<b;i++){ const x=A[i],y=B[i-L]; sa+=x;sb+=y;aa+=x*x;bb+=y*y;ab+=x*y; } const r=(ab-sa*sb/c)/Math.sqrt((aa-sa*sa/c)*(bb-sb*sb/c)||1); if(r>best.r) best={r,off:L*step-t0}; } return best; };
-  const a=fit(.5,-1e5,1e5); if(a.r<0) return {r:0}; const c=a.off+m.t[0], b=fit(.05,c-1.5,c+1.5); return {...b,by,ok:b.r>(by==='speed'?.93:.6)};
+  const n=run.t.length, t0=m.t[0], N=Math.floor((m.t[m.t.length-1]-t0)/DT), tg=Float64Array.from({length:N},(_,i)=>t0+i*DT), sm=(y,sec)=>{ const bad=y.map(x=>isNaN(x)?1:0), z=smooth(y.map(x=>isNaN(x)?0:x),sec), b=smooth(bad,sec); return z.map((x,i)=>b[i]>.02?NaN:x); }, P=[];
+  if(m.speed) P.push([run.v,gridMHD(m,'speed',tg),1]);
+  else { if(m.ped) P.push([smooth(run.lon,.3),sm(gridMHD(m,'ped',tg),.3),1]);
+    if(m.rpm){ const A=smooth(run.lon.map((a,i)=>run.v[i]>4?a*G/run.v[i]:0),.3).map((x,i)=>run.v[i]>4?clamp(x,-.4,.4):NaN), r=gridMHD(m,'rpm',tg), q=sm(deriv(sm(r.map(x=>x>1000?Math.log(x):NaN),.15)),.3); P.push([A,q.map(x=>Math.abs(x)>.5?NaN:x),1]); } }
+  const score=(L,k)=>{ let tot=0; for(const [A,B] of P){ let c=0,sa=0,sb=0,aa=0,bb=0,ab=0; for(let i=Math.max(0,L),e=Math.min(n,L+N);i<e;i+=k){ const x=A[i],y=B[i-L]; if(x!==x||y!==y) continue; c++;sa+=x;sb+=y;aa+=x*x;bb+=y*y;ab+=x*y; } if(c*k*DT<12) return -1; tot+=(ab-sa*sb/c)/Math.sqrt((aa-sa*sa/c)*(bb-sb*sb/c)||1); } return tot/P.length; };
+  const need=.5*Math.min(n,N), all=[]; for(let L=Math.round(-N+need);L<=n-need;L+=6) all.push([score(L,10),L]); if(!all.length) return {r:0,ok:false};
+  let b=all.reduce((a,c)=>c[0]>a[0]?c:a); for(let L=b[1]-8,c=b[1]+8;L<=c;L++){ const r=score(L,2); if(r>b[0]||L===c-16) b=r>b[0]?[r,L]:b; }
+  let second=all.reduce((a,c)=>Math.abs(c[1]-b[1])>80&&c[0]>a?c[0]:a,-1), by=m.speed?'speed':'rpm', gear=null;
+  if(!m.speed&&m.rpm){ const r=gridMHD(m,'rpm',tg), gf=L=>{ const q=[]; for(let i=Math.max(0,L);i<Math.min(n,L+N);i+=6) if(r[i-L]>1200&&run.v[i]>6) q.push(r[i-L]/run.v[i]); return gearFit(q)[0]; };
+    // fra i picchi migliori vince quello che torna anche coi rapporti
+    const top=[b]; for(const c of [...all].sort((x,y)=>y[0]-x[0])){ if(top.length>=6) break; if(top.every(t=>Math.abs(t[1]-c[1])>60)) top.push(c); }
+    let win=null; for(const c of top){ let d=c; for(let L=c[1]-6;L<=c[1]+6;L++){ const q=score(L,2); if(q>d[0]) d=[q,L]; } const g=gf(d[1]); if(!win||g+d[0]*.3>win.g+win.r*.3) win={g,r:d[0],L:d[1]}; }
+    b=[win.r,win.L]; gear=win.g; }
+  return { r:b[0], off:b[1]*DT-t0, second, by, gear, ok: m.speed?b[0]>.93:gear!=null?b[0]>.45&&gear>.7:(b[0]>.6&&b[0]-second>.15) };
 }
 function putMHD(run, list) {
   const nan=()=>new Float64Array(run.t.length).fill(NaN), o={ped:nan(),rpm:nan(),gear:nan()}; let any=false;
-  for(const m of list){ const t=m.t.map(x=>x+m.off), i0=Math.max(0,Math.ceil(t[0]/DT)), i1=Math.min(run.t.length-1,Math.floor(t[t.length-1]/DT)); if(i1<=i0) continue; any=true;
-    for(const k of ['ped','rpm','gear']) if(m[k]){ const y=interp(t,m[k],run.t); for(let i=i0;i<=i1;i++) o[k][i]=k==='gear'?Math.round(y[i]):y[i]; } }
+  for(const m of list){ const w={...m,t:m.t.map(x=>x+m.off)}; for(const k of ['ped','rpm','gear']) if(m[k]){ const y=gridMHD(w,k,run.t); for(let i=0;i<y.length;i++) if(!isNaN(y[i])){ any=true; o[k][i]=k==='gear'?Math.round(y[i]):y[i]; } } }
+  // senza canale Gear la marcia si ricava da giri e velocita': cambio manuale a 6 rapporti E9x N54, finale 3,08
+  if(any&&o.gear.every(isNaN)){ const q=[]; for(let i=0;i<o.rpm.length;i+=5) if(o.rpm[i]>1200&&run.v[i]>6) q.push(o.rpm[i]/run.v[i]);
+    const [fit,R]=gearFit(q); o.derived=true; if(fit>.6){ let st=0,last=0; for(let i=0;i<o.rpm.length;i++){ const x=o.rpm[i]*R/run.v[i]; let g=0; if(o.rpm[i]>1000&&run.v[i]>3) RATIO.forEach((k,j)=>{ if(Math.abs(Math.log(x/k))<.055) g=j+1; }); st=g&&g===last?st+1:0; last=g; if(st>=8) for(let j=i-(st===8?8:0);j<=i;j++) o.gear[j]=g; } } }
   run.mhd=any?o:null; return run;
 }
 
@@ -378,8 +397,8 @@ function simulate(seed, pace=1, reps=1) {
     imu.push([T[i],...a,...w]); }
   for(let k=0;k<t;k++){ const i=Math.min(T.length-1,k/h|0), l=Math.max(0,i-20); nx=.9*nx+.9*ng(); ny=.9*ny+.9*ng(); const p=P.ll(X[l]+nx,Y[l]+ny); gps.push([k,p[0],p[1],Math.max(0,Vs[l]+.12*ng()),((Hd[l]+.015*ng())/D2R%360+360)%360,5]); }
   // log MHD della stessa guida, con l'orologio spostato e le intestazioni usate dall'app
-  const R=[4.06,2.4,1.58,1.19,1,.87].map(x=>x*3.08/.325*60/(2*Math.PI)); let gr=2, csv='Time,Accel Ped. Pos. (%),Boost (PSI),Gear (-),RPM (rpm),Speed (km/h),MHD demo'; const off=-7.3, lift=[];
-  for(let k=0;k<t*10;k++){ const i=Math.min(T.length-1,Math.round(k/10/h)), L2=Math.min(T.length-1,i+20), v=Vs[i]; if(v*R[gr-1]>4600&&A[i]>0&&gr<6) gr++; if(v*R[gr-1]<1900&&gr>2) gr--; const p=A[i]<-.3||A[L2]<-.5?0:Math.max(0,Math.min(100,12+A[i]*22)); csv+=`\n${(k/10-off).toFixed(2)},${p.toFixed(1)},${(p/12).toFixed(2)},${gr},${Math.round(v*R[gr-1])},${(v*3.6).toFixed(1)},`; }
+  const R=[4.06,2.4,1.58,1.19,1,.87].map(x=>x*3.08/.325*60/(2*Math.PI)); let gr=2, csv='Time,Accel Ped. Pos. (%),Boost (PSI),Gear (-),RPM (rpm),Speed (km/h),MHD demo'; const off=-7.3; let g0=2,cl=0;
+  for(let k=0;k<t*10;k++){ const i=Math.min(T.length-1,Math.round(k/10/h)), L2=Math.min(T.length-1,i+20), v=Vs[i]; if(v*R[gr-1]>4600&&A[i]>0&&gr<6) gr++; if(v*R[gr-1]<1900&&gr>2) gr--; const p=A[i]<-.3||A[L2]<-.5?0:Math.max(0,Math.min(100,12+A[i]*22)); if(gr!==g0){cl=5;g0=gr;} const rp=cl>0?(cl--,Math.max(900,v*R[gr-1]*(.75+.05*cl))):v*R[gr-1]*(1+.004*ng()); csv+=`\n${(k/10-off).toFixed(2)},${p.toFixed(1)},${(p/12).toFixed(2)},${gr},${Math.round(rp)},${(v*3.6).toFixed(1)},`; }
   return { gps, imu, csv, off, slide:slideAt, truth:{T,S,V:Vs,A,lat:Vs.map((v,i)=>v*Om[i]/G),X,Y} };
 }
 return { process, grip, parseMHD, alignMHD, putMHD, routeName, onRoad, overpassQuery, matchRoad, makeRef, corners, align, brakes, cornerStats, advice, flagged, simulate, project, DT };
@@ -475,7 +494,7 @@ function setRun(k){ halt(); V.k=k; const a=cur(),{r,br}=a,rd=V.rd; V.cur=br[0]?b
   $('modes').innerHTML=MODES.map(m=>`<button data-m="${m[0]}" aria-pressed="${m[0]===V.mode}">${m[1]}</button>`).join('');
   const mx=x=>x.reduce((p,q)=>Math.max(p,q),0);
   $('sum').innerHTML=[[br.length,'frenate'],[f2(Math.max(0,...br.map(b=>b.peak)))+' g','frenata più forte'],[f2(mx(r.lat.map(Math.abs)))+' g','massimo in curva'],[f2(mx(r.lon))+' g','massimo col gas']].map(x=>`<div><div class="num">${x[0]}</div><span class="dim">${x[1]}</span></div>`).join('');
-  $('mst').textContent=r.mhd?'Log MHD agganciato: pedale, giri e marcia sono quelli veri dell\'auto.':'Aggancia il log MHD di questa guida per avere pedale, giri e marcia veri.'; $('mdel').hidden=!r.mhd;
+  $('mst').textContent=r.mhd?(r.mhd.derived?'Log MHD agganciato: pedale e giri sono quelli veri dell\'auto, la marcia è ricavata da giri e velocità.':'Log MHD agganciato: pedale, giri e marcia sono quelli veri dell\'auto.'):'Aggancia il log MHD di questa guida per avere pedale, giri e marcia veri.'; $('mdel').hidden=!r.mhd;
   const q=r.q; $('qual').textContent=(q.imu?`GPS: errore tipico dichiarato ${Math.round(q.acc)} m, ritardo stimato ${q.lagP.toFixed(1).replace('.',',')} s (corretto). `+(q.accOk&&q.gyroOk?'I sensori concordano col GPS: telefono fissato bene.':'I sensori non concordano col GPS: probabilmente il telefono si muoveva. I g vengono in parte dal solo GPS e sono meno precisi.'):'Sensori di movimento mancanti: i g vengono dal solo GPS e i picchi sono smussati.')+(q.gap>3?` C'è un buco di ${Math.round(q.gap)} secondi nei dati: lì intorno i valori non sono affidabili.`:'');
   cornersUI(); gripUI(); tab(V.tab); }
 function tab(t){ V.tab=t; for(const k of ['strada','curve','grip']) $('p-'+k).hidden=k!==t; document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t)); if(t!=='strada') halt(); draw(); }
