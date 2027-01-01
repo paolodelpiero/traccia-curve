@@ -427,11 +427,20 @@ function fix(p){ if(!R) return; const c=p.coords,t=(p.timestamp-R.t0)/1000; if(t
 // riconosce le strade gia' salvate appena ti muovi; ci riprova ogni 50 metri
 function locate(c){ if(R.road||!R.known||c.accuracy>30) return; const o=R.at; if(!o){ R.at=[c.latitude,c.longitude]; return; } const d=Core.project(o[0],o[1]).xy(c.latitude,c.longitude); if(Math.hypot(...d)<50) return; R.at=[c.latitude,c.longitude]; R.tried=true;
   for(const k of R.known){ const P=Core.project(k.lat0,k.lon0),a=P.xy(...o),b=P.xy(c.latitude,c.longitude); if(Core.onRoad(k.ref,a[0],a[1],b[0],b[1])){ R.road=k.name; return; } } }
-async function start(){
+// chiede la posizione e aspetta la risposta prima di registrare: cosi' un blocco si vede subito
+const GPSHELP=(navigator.standalone?'Prova prima ad aprire paolodelpiero.github.io/traccia-curve in Safari e registra da lì: su alcuni iPhone la posizione non funziona nelle app aperte dall\'icona. Se non va nemmeno in Safari: apri':'Apri')+' Impostazioni, Privacy e sicurezza, Localizzazione. Controlla che sia attiva, poi entra in "Siti web di Safari", scegli "Mentre usi l\'app" e attiva "Posizione esatta". Poi chiudi e riapri questa pagina.';
+const askGps=()=>new Promise(r=>{ let done=false; const end=x=>{ if(!done){ done=true; clearTimeout(k); r(x); } }; const k=setTimeout(()=>{ if(!done) msg('Sto ancora aspettando la posizione. Se iPhone non ti ha chiesto il permesso: '+GPSHELP); },8000);
+  setTimeout(()=>end({late:true}),45000); navigator.geolocation.getCurrentPosition(p=>end({acc:p.coords.accuracy}),e=>end({code:e.code}),{enableHighAccuracy:true,maximumAge:0,timeout:30000}); });
+let starting=false; async function start(){ if(starting||R) return; starting=true; $('rec').disabled=true; try{ await begin(); }finally{ starting=false; $('rec').disabled=false; } }
+async function begin(){
   msg(''); if(!isSecureContext) return msg('I sensori funzionano solo su un indirizzo https.');
   if(!('geolocation' in navigator)||typeof DeviceMotionEvent==='undefined') return msg('Questo dispositivo non offre GPS e sensori di movimento al browser.');
   try{ if(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted') return msg('Permesso al movimento negato. Chiudi e riapri l\'app, poi premi Consenti.'); }catch(e){ return msg('Non riesco a chiedere il permesso al movimento: '+e.message); }
-  R={id:uid(),t0:Date.now(),gps:[],imu:[],b:{n:0,s:[0,0,0,0,0,0],t:0,t0:0},fg:0,fi:0,part:0,holes:0};
+  msg('Cerco la posizione. Se iPhone chiede il permesso, premi Consenti.'); const g=await askGps();
+  if(g.code===1) return msg('iPhone sta bloccando la posizione per questa app. '+GPSHELP);
+  if(g.late||g.code) return msg('Il GPS non risponde. Prova all\'aperto. Se iPhone non ti ha mai chiesto il permesso: '+GPSHELP);
+  if(g.acc>1000) return msg('iPhone dà solo una posizione approssimativa, con cui la strada non si ricostruisce. '+GPSHELP);
+  msg(''); R={id:uid(),t0:Date.now(),gps:[],imu:[],b:{n:0,s:[0,0,0,0,0,0],t:0,t0:0},fg:0,fi:0,part:0,holes:0};
   addEventListener('devicemotion',motion); R.w=navigator.geolocation.watchPosition(fix,e=>{ if(R) R.err=e.code===1?'permesso negato':'segnale assente'; },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
   R.awake=await wake(); all('roads').then(k=>{ if(R) R.known=k.filter(x=>!x.demo); }).catch(()=>{}); show('live'); R.iv=setInterval(tick,1000); tick();
 }
