@@ -1,1 +1,1 @@
-{"name": "Traccia curve", "short_name": "Curve", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "any", "background_color": "#202325", "theme_color": "#202325", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
+{"name": "Traccia curve", "short_name": "Curve", "start_url": "./", "scope": "./", "display": "standalone", "orientation": "any", "background_color": "#131c20", "theme_color": "#131c20", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
