@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<title>Traccia curve</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Curve">
+<meta name="theme-color" content="#202325"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#202325;--up:#2b2f32;--line:#454b4f;--ink:#f4f3ef;--dim:#b3b8b8;--brake:#ff5a4c;--gas:#74d6a3;--lat:#86b9ff}
+*{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}h1{font-size:38px}h2{font-size:26px}
+p{margin:0}.dim{color:var(--dim)}small{font-size:14px}[hidden]{display:none!important}
+button,.btn{font:600 16px Barlow,system-ui,sans-serif;color:var(--ink);background:var(--up);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 16px;cursor:pointer}
+button:focus-visible,.btn:focus-within{outline:3px solid var(--lat);outline-offset:2px}button:disabled{opacity:.5}
+main{max-width:860px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sp{justify-content:space-between}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#rec{display:block;width:100%;min-height:128px;margin:20px 0 10px;background:var(--brake);color:#1b0a08;border:0;border-radius:16px;font:700 34px "Barlow Condensed",sans-serif}
+#roads{margin-top:28px}.road{display:grid;grid-template-columns:96px 1fr;gap:14px;width:100%;text-align:left;padding:12px 0;background:none;border:0;border-top:1px solid var(--line);border-radius:0}
+.road svg{width:96px;height:72px}.road b{font:700 22px/1.1 "Barlow Condensed",Barlow,sans-serif;display:block}
+#msg{background:#4a2b27;padding:12px 14px;border-radius:10px;margin-top:14px}
+#live{position:fixed;inset:0;background:#000;color:#8d9292;display:grid;align-content:space-between;padding:calc(40px + env(safe-area-inset-top)) 24px calc(32px + env(safe-area-inset-bottom));z-index:9;user-select:none;-webkit-user-select:none}
+#live h2{color:#c9cccc;font-size:32px}#stop{width:100%;min-height:150px;background:#1a0d0b;color:#d98076;border:1px solid #6b2f28;font-size:22px;border-radius:16px;touch-action:none;position:relative;overflow:hidden}
+#stop i{position:absolute;inset:0;background:#7d2f27;transform:scaleX(0);transform-origin:left}#stop.h i{transform:scaleX(1);transition:transform 1.2s linear}#stop span{position:relative}
+#live li{margin:6px 0}#live ul{padding:0;list-style:none}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px}.tabs button{flex:none;padding:6px 14px}.tabs [aria-pressed=true]{background:var(--ink);color:#1b1d1e;border-color:var(--ink)}
+.cv{position:relative;margin-inline:-16px;background:#191b1d}.cv canvas{display:block;width:100%;height:min(54vh,460px);touch-action:none}.cv .btns{position:absolute;right:12px;top:10px;display:flex;gap:6px}
+#read{display:grid;grid-template-columns:repeat(4,1fr);padding:12px 0;gap:8px}#read .num{font-size:28px}#read small{display:block;color:var(--dim)}
+#trace{display:block;width:100%;height:270px;touch-action:pan-y}
+.sec{margin-top:34px}.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;margin-top:12px}.sum .num{font-size:38px}
+.cor{border-top:1px solid var(--line);padding:16px 0}.cor header{display:flex;gap:12px;align-items:center;cursor:pointer;background:none}
+.badge{flex:none;width:44px;height:44px;background:var(--ink);color:#1b1d1e;border-radius:8px;display:grid;place-items:center;font-size:24px}
+.ms{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px;margin:12px 0}.ms .num{font-size:24px}.ms small{display:block;color:var(--dim)}
+.strip{width:100%;height:64px;display:block;margin-top:8px}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:14px}summary{font-weight:600;min-height:32px;cursor:pointer}details p,details li{max-width:66ch;margin-top:8px}
+</style></head><body>
+
+<main id="home">
+<h1>Traccia curve</h1>
+<p class="dim">Registra mentre guidi, guarda dopo, da fermo.</p>
+<button id="rec">Registra</button>
+<p class="dim"><small>Telefono bloccato in un supporto rigido, in qualsiasi posizione. Lo schermo deve restare acceso: se lo blocchi o apri un'altra app, iPhone ferma i sensori.</small></p>
+<p id="msg" role="status" hidden></p>
+<section id="roads"></section>
+<details><summary>Cosa misura, e cosa no</summary><ul>
+<li><b>Punto di frenata:</b> è dove inizia la decelerazione sopra 0,13 g. Il telefono non vede il pedale, quindi un forte freno motore può sembrare una frenata leggera.</li>
+<li><b>Posizione:</b> il GPS sbaglia di qualche metro. Fra due passaggi, differenze sotto i 5-8 m sono rumore.</li>
+<li><b>G in curva:</b> sono calcolati da velocità e rotazione, così rollio e pendenza non li falsano.</li>
+<li><b>Traiettoria:</b> la forma della curva è affidabile, la posizione dentro la corsia no: l'errore del GPS è largo quanto la corsia.</li>
+<li><b>Sottosterzo e sovrasterzo:</b> non si misurano da qui. Servirebbe l'angolo volante dell'auto.</li>
+<li><b>Strada:</b> per trovarla, i punti del percorso vengono mandati a OpenStreetMap (server Overpass). Tutto il resto resta sul telefono.</li>
+<li>Non ci sono tempi né classifiche: su strada aperta spingerebbero nella direzione sbagliata.</li></ul></details>
+<div class="row" style="margin-top:20px"><label class="btn">Importa<input id="imp" type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px"></label><button id="demo">Rigenera esempio</button></div>
+</main>
+
+<div id="live" hidden><div><h2>Sto registrando</h2><p id="lt">0:00</p></div><ul id="ls"></ul><button id="stop"><i></i><span>Tieni premuto per finire</span></button></div>
+
+<main id="view" hidden>
+<div class="row sp"><button id="back">Indietro</button><div class="row"><button id="ren">Rinomina</button><button id="exp">Esporta</button><button id="del">Elimina</button></div></div>
+<form id="rf" class="row" hidden style="margin-top:12px"><input id="rn" aria-label="Nome della strada" style="flex:1;font:16px Barlow;min-height:44px;padding:8px 12px;background:var(--up);color:var(--ink);border:1px solid var(--line);border-radius:10px"><button>Salva</button></form>
+<h1 id="vn" style="margin-top:18px"></h1><p id="vs" class="dim"></p>
+<div class="tabs" id="runs" style="margin-top:8px"></div>
+<div class="cv"><canvas id="map" aria-label="Mappa della strada con frenate e curve"></canvas><div class="btns"><button id="fit">Tutta</button></div></div>
+<div class="tabs" id="modes" style="margin-top:10px"></div>
+<div id="read"></div>
+<canvas id="trace" aria-label="Velocità e g lungo la strada"></canvas>
+<p class="dim"><small>Scorri il dito sul grafico: il punto si muove sulla mappa.</small></p>
+<section class="sec"><h2>In sintesi</h2><div class="sum" id="sum"></div><canvas id="gg" style="width:100%;height:300px;margin-top:16px" aria-label="Diagramma dei g"></canvas></section>
+<section class="sec"><h2>Curva per curva</h2><p class="dim" style="margin:6px 0 14px" id="cnote"></p><div id="cl"></div></section>
+<details><summary>Qualità dei dati</summary><p id="qual"></p></details>
+</main>
+
+<script>// Motore di calcolo: dai sensori grezzi a g, traiettoria, frenate e curve. Nessuna dipendenza dal DOM.
+const Core = (() => {
+const G = 9.81, DT = 0.05, D2R = Math.PI/180;
+const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
+const wrap = a => { while (a > Math.PI) a -= 2*Math.PI; while (a < -Math.PI) a += 2*Math.PI; return a; };
+
+// filtro gaussiano approssimato con tre medie mobili (sigma in secondi), senza ritardo di fase
+function box(x, h) {
+  const n = x.length, o = new Float64Array(n), c = new Float64Array(n+1);
+  for (let i=0;i<n;i++) c[i+1] = c[i] + x[i];
+  for (let i=0;i<n;i++) { const k = Math.min(h, i, n-1-i); o[i] = (c[i+k+1]-c[i-k])/(2*k+1); }
+  return o;
+}
+function smooth(x, sec) { const h = Math.max(1, Math.round(sec/DT)); return box(box(box(x,h),h),h); }
+function interp(ts, ys, grid) {
+  const o = new Float64Array(grid.length); let j = 0;
+  for (let i=0;i<grid.length;i++) {
+    const t = grid[i]; while (j < ts.length-2 && ts[j+1] < t) j++;
+    const a = ts[j], b = ts[j+1]; o[i] = ys[j] + (ys[j+1]-ys[j])*clamp((t-a)/((b-a)||1),0,1);
+  }
+  return o;
+}
+function deriv(x) { const n=x.length,o=new Float64Array(n); for(let i=1;i<n-1;i++) o[i]=(x[i+1]-x[i-1])/(2*DT); o[0]=o[1]||0; o[n-1]=o[n-2]||0; return o; }
+function cumint(x) { const o=new Float64Array(x.length); for(let i=1;i<x.length;i++) o[i]=o[i-1]+(x[i]+x[i-1])/2*DT; return o; }
+function solve(A, b) { // Gauss, sistemi piccoli
+  const n=b.length, M=A.map((r,i)=>[...r,b[i]]);
+  for (let i=0;i<n;i++) { let p=i; for(let k=i+1;k<n;k++) if(Math.abs(M[k][i])>Math.abs(M[p][i])) p=k; [M[i],M[p]]=[M[p],M[i]];
+    if (Math.abs(M[i][i])<1e-12) return null;
+    for(let k=0;k<n;k++) if(k!==i){ const f=M[k][i]/M[i][i]; for(let j=i;j<=n;j++) M[k][j]-=f*M[i][j]; } }
+  return M.map((r,i)=>r[n]/r[i]);
+}
+// canali = somma(coef * regressori) + costante ; ritorna i vettori direzione e la quota di varianza spiegata
+function fitDirs(chan, regs, use) {
+  const R=[...regs, null], k=R.length, A=Array.from({length:k},()=>new Array(k).fill(0)), B=chan.map(()=>new Array(k).fill(0));
+  const m=chan.map(()=>0), q=chan.map(()=>0); let n=0;
+  for (const i of use) { n++; const r=R.map(x=>x?x[i]:1);
+    for(let a=0;a<k;a++){ for(let b=0;b<k;b++) A[a][b]+=r[a]*r[b]; chan.forEach((c,j)=>B[j][a]+=c[i]*r[a]); }
+    chan.forEach((c,j)=>{m[j]+=c[i];q[j]+=c[i]*c[i];}); }
+  let ss=0,se=0; const C=[];
+  for(let j=0;j<chan.length;j++){ const c=solve(A,B[j]); if(!c) return null; C.push(c);
+    ss+=q[j]-m[j]*m[j]/n; se+=q[j]-c.reduce((s,v,a)=>s+v*B[j][a],0); }
+  return { dirs: regs.map((_,a)=>C.map(c=>c[a])), off: C.map(c=>c[k-1]), r2: 1-se/(ss||1) };
+}
+const unit = v => { const n=Math.hypot(...v)||1; return v.map(x=>x/n); };
+const shift = (x, n) => { const o=new Float64Array(x.length); for(let i=0;i<x.length;i++) o[i]=x[clamp(i+n,0,x.length-1)]; return o; };
+
+function project(lat0, lon0) { const kx=111320*Math.cos(lat0*D2R), ky=110574;
+  return { xy:(la,lo)=>[(lo-lon0)*kx,(la-lat0)*ky], ll:(x,y)=>[lat0+y/ky, lon0+x/kx], lat0, lon0 }; }
+
+// raw = {gps:[[t,lat,lon,speed|null,heading|null,acc]], imu:[[t,ax,ay,az,g1,g2,g3]]}  t in secondi, gyro in gradi/s
+function process(raw) {
+  const gps = raw.gps.filter((g,i,a)=>g[5]<=40 && (!i || g[0]>a[i-1][0]));
+  if (gps.length < 15) return { error: 'Servono almeno 15 secondi di GPS con precisione decente.' };
+  const P = project(gps[0][1], gps[0][2]), tg = gps.map(g=>g[0]), xy = gps.map(g=>P.xy(g[1],g[2]));
+  const sp=[], hd=[];
+  for (let i=0;i<gps.length;i++) {
+    const a=Math.max(0,i-1), b=Math.min(gps.length-1,i+1), dx=xy[b][0]-xy[a][0], dy=xy[b][1]-xy[a][1], dt=tg[b]-tg[a];
+    sp.push(gps[i][3]!=null && gps[i][3]>=0 ? gps[i][3] : Math.hypot(dx,dy)/dt);
+    let h = gps[i][4]!=null && gps[i][4]>=0 ? gps[i][4]*D2R : Math.atan2(dx,dy);
+    if (sp[i]<2 && i) h = hd[i-1];
+    hd.push(i ? hd[i-1]+wrap(h-hd[i-1]) : h);
+  }
+  const t0=tg[0], n=Math.floor((tg[tg.length-1]-t0)/DT)+1, t=Float64Array.from({length:n},(_,i)=>t0+i*DT);
+  const imu=raw.imu||[], hasImu = imu.length>200 && imu[imu.length-1][0]-imu[0][0] > 0.7*(t[n-1]-t0);
+  let gap=0; for(let i=1;i<gps.length;i++) gap=Math.max(gap,tg[i]-tg[i-1]); for(let i=1;i<imu.length;i++) gap=Math.max(gap,imu[i][0]-imu[i-1][0]);
+  const v0=interp(tg,sp,t), h0=interp(tg,hd,t), gx=interp(tg,xy.map(p=>p[0]),t), gy=interp(tg,xy.map(p=>p[1]),t);
+  const S=0.45, aG=smooth(deriv(v0),S), wG=smooth(deriv(h0),S);
+  const use=[]; for(let i=40;i<n-40;i+=2) if(v0[i]>4) use.push(i);
+  let lon, yaw, v=smooth(v0,S), head=smooth(h0,S), q={imu:false, gap};
+  if (hasImu && use.length>100) {
+    const ti=imu.map(r=>r[0]), ch=[1,2,3,4,5,6].map(c=>interp(ti,imu.map(r=>r[c]*(c>3?D2R:1)),t));
+    const lp=ch.map(c=>smooth(box(c,10),S)), A=lp.slice(0,3), W=lp.slice(3);
+    // ritardo del GPS rispetto ai sensori inerziali: quello che spiega meglio i dati
+    let bw={r2:-1}, ba={r2:-1};
+    for(let L=-4;L<=32;L+=2){ const f=fitDirs(W,[shift(wG,L)],use); if(f&&f.r2>bw.r2) bw={...f,L}; }
+    const gyroOk = bw.r2>0.5;
+    const u=gyroOk?unit(bw.dirs[0]):null;
+    yaw = gyroOk ? smooth(ch[3].map((_,i)=>u[0]*(ch[3][i]-bw.off[0])+u[1]*(ch[4][i]-bw.off[1])+u[2]*(ch[5][i]-bw.off[2])),0.06) : wG;
+    const yl=smooth(box(yaw,10),S);
+    for(let L=-4;L<=32;L+=2){ const vs=shift(v0,L), f=fitDirs(A,[shift(aG,L),yl.map((w,i)=>w*vs[i])],use); if(f&&f.r2>ba.r2) ba={...f,L}; }
+    const f=unit(ba.dirs[0]), fa=ch[0].map((_,i)=>f[0]*ch[0][i]+f[1]*ch[1][i]+f[2]*ch[2][i]);
+    const mean=fa.reduce((a,b)=>a+b,0)/n, fc=fa.map(x=>x-mean), flp=smooth(box(fc,10),S), accOk=ba.r2>0.35;
+    const aL=shift(aG,ba.L), vI=cumint(fc), vIl=smooth(box(vI,10),S), vL=smooth(shift(v0,ba.L),S);
+    lon = accOk ? smooth(aL.map((a,i)=>a+fc[i]-flp[i]),0.08) : aL;
+    v = accOk ? vL.map((x,i)=>Math.max(0,x+vI[i]-vIl[i])) : vL;
+    const hI=cumint(yaw), hIl=smooth(box(hI,10),S), hL=smooth(shift(h0,gyroOk?bw.L:0),S);
+    head = gyroOk ? hL.map((h,i)=>h+hI[i]-hIl[i]) : hL;
+    q={imu:true,gap,gyroR2:bw.r2,accR2:ba.r2,lagH:bw.L*DT,lagV:ba.L*DT,gyroOk,accOk};
+  } else { lon=aG; yaw=wG; }
+  // posizione: navigazione inerziale sul breve, GPS sul lungo
+  const dx=cumint(v.map((x,i)=>x*Math.sin(head[i]))), dy=cumint(v.map((x,i)=>x*Math.cos(head[i])));
+  let bp={e:Infinity,L:0}; const K=80;
+  for(let L=0;L<=30;L+=2){ let e=0,c=0; for(let i=0;i<n-K-L;i+=10){ e+=(dx[i+K]-dx[i]-gx[i+K+L]+gx[i+L])**2+(dy[i+K]-dy[i]-gy[i+K+L]+gy[i+L])**2; c++; } e/=c||1; if(e<bp.e) bp={e,L}; }
+  const cx=smooth(shift(gx,bp.L).map((x,i)=>x-dx[i]),1.5), cy=smooth(shift(gy,bp.L).map((y,i)=>y-dy[i]),1.5);
+  const x=dx.map((d,i)=>d+cx[i]), y=dy.map((d,i)=>d+cy[i]);
+  const lat=smooth(yaw.map((w,i)=>w*v[i]/G),0.1); lon=lon.map(a=>a/G);
+  const s=cumint(v.map(a=>a>0.5?a:0));
+  q.lagP=bp.L*DT; q.acc=[...gps.map(g=>g[5])].sort((a,b)=>a-b)[gps.length>>1];
+  return { proj:P, t:t.map(a=>a-t0), x, y, v, lon, lat, yaw, s, q };
+}
+
+// ---------- aggancio a OpenStreetMap ----------
+function overpassQuery(run) {
+  const pts=[]; let last=-1e9; for(let i=0;i<run.s.length;i++) if(run.s[i]-last>60){ last=run.s[i]; const p=run.proj.ll(run.x[i],run.y[i]); pts.push(p[0].toFixed(5)+','+p[1].toFixed(5)); }
+  const parts=[]; for(let i=0;i<pts.length;i+=150) parts.push(`way(around:60,${pts.slice(i,i+151).join(',')})[highway][highway!~"footway|path|steps|cycleway|bridleway|pedestrian|construction|proposed|corridor|platform"];`);
+  return `[out:json][timeout:40];(${parts.join('')});out body geom;node(around:3500,${pts[0]})[place~"^(town|village|hamlet|suburb|locality)$"][name];out body;node(around:3500,${pts[pts.length-1]})[place~"^(town|village|hamlet|suburb|locality)$"][name];out body;`;
+}
+// paese o localita' piu' vicini a partenza e arrivo: i centri veri pesano piu' dei toponimi minori
+function routeName(run, els) {
+  const pl=els.filter(e=>e.type==='node'&&e.tags&&e.tags.place&&e.tags.name), W={town:.5,village:.6,hamlet:1,suburb:1,locality:2.5};
+  const near=i=>{ let b=null,bd=3500; for(const p of pl){ const q=run.proj.xy(p.lat,p.lon),d=Math.hypot(q[0]-run.x[i],q[1]-run.y[i]); if(d<=3500&&d*(W[p.tags.place]||2)<bd){bd=d*(W[p.tags.place]||2);b=p.tags.name;} } return b; };
+  const a=near(0),b=near(run.x.length-1); return a&&b&&a!==b?a+' → '+b:'';
+}
+// posizione in diretta su una strada gia' salvata: serve anche il verso giusto
+function onRoad(ref, x0, y0, x1, y1) {
+  let b=-1,d=35; for(let i=0;i<ref.length;i++){ const q=Math.hypot(ref[i][0]-x1,ref[i][1]-y1); if(q<d){d=q;b=i;} } if(b<0) return false;
+  const p=ref[Math.max(0,b-8)],q=ref[Math.min(ref.length-1,b+8)],l=Math.hypot(q[0]-p[0],q[1]-p[1])*Math.hypot(x1-x0,y1-y0)||1; return ((q[0]-p[0])*(x1-x0)+(q[1]-p[1])*(y1-y0))/l>.6;
+}
+function matchRoad(run, ways) {
+  const segs=[], W=ways.filter(w=>w.geometry&&w.geometry.length>1).map((w,wi)=>{ const pts=w.geometry.map(g=>run.proj.xy(g.lat,g.lon));
+    for(let i=1;i<pts.length;i++) segs.push({w:wi,a:pts[i-1],b:pts[i]}); return {pts,nodes:new Set(w.nodes||[]),name:w.tags?.name||w.tags?.ref||'',ref:w.tags?.ref||'',max:w.tags?.maxspeed}; });
+  const grid=new Map(), C=50, key=(a,b)=>a+','+b;
+  segs.forEach(g=>{ for(let a=Math.floor(Math.min(g.a[0],g.b[0])/C)-1;a<=Math.floor(Math.max(g.a[0],g.b[0])/C)+1;a++) for(let b=Math.floor(Math.min(g.a[1],g.b[1])/C)-1;b<=Math.floor(Math.max(g.a[1],g.b[1])/C)+1;b++){ const k=key(a,b); grid.has(k)?grid.get(k).push(g):grid.set(k,[g]); } });
+  const obs=[]; let last=-99; for(let i=0;i<run.s.length;i++) if(run.s[i]-last>=12){ obs.push(i); last=run.s[i]; }
+  let prev=null; const back=[], conn=new Map();
+  const linked=(a,b)=>{ const k=a*1e5+b; if(!conn.has(k)) conn.set(k,[...W[a].nodes].some(x=>W[b].nodes.has(x))); return conn.get(k); };
+  for (const i of obs) {
+    const px=run.x[i],py=run.y[i], j=Math.min(run.x.length-1,i+6), hx=run.x[j]-px, hy=run.y[j]-py, hl=Math.hypot(hx,hy)||1, best=new Map();
+    for(const g of grid.get(key(Math.floor(px/C),Math.floor(py/C)))||[]) { const dx=g.b[0]-g.a[0],dy=g.b[1]-g.a[1],L=dx*dx+dy*dy||1,u=clamp(((px-g.a[0])*dx+(py-g.a[1])*dy)/L,0,1),x=g.a[0]+u*dx,y=g.a[1]+u*dy,d=Math.hypot(px-x,py-y);
+      if(d>40) continue; const al=Math.abs(dx*hx+dy*hy)/(Math.sqrt(L)*hl), c=d*d/200+3*(1-al); if(!best.has(g.w)||best.get(g.w).c>c) best.set(g.w,{w:g.w,x,y,c}); }
+    const cand=[...best.values()]; if(!cand.length){ back.push(null); continue; }
+    for(const c of cand){ c.tot=c.c; c.from=null; if(prev){ let b=Infinity; for(const p of prev){ const k=p.tot+(p.w===c.w?0:linked(p.w,c.w)?0.8:10); if(k<b){b=k;c.from=p;} } c.tot+=b; } }
+    prev=cand; back.push(cand);
+  }
+  if(!prev) return null;
+  let cur=prev.reduce((a,b)=>a.tot<b.tot?a:b); const snap=new Array(obs.length).fill(null);
+  for(let k=obs.length-1;k>=0;k--) if(back[k]){ snap[k]=cur; cur=cur.from||cur; }
+  const ok=snap.filter(Boolean).length/obs.length; if(ok<0.5) return null;
+  const nm={}; snap.forEach(p=>{ if(p&&W[p.w].name) nm[W[p.w].name]=(nm[W[p.w].name]||0)+1; });
+  // sposta la traccia sulla strada con una correzione lenta: la forma delle curve resta quella misurata
+  const ts=[],ox=[],oy=[]; snap.forEach((p,k)=>{ if(p){ ts.push(run.t[obs[k]]); ox.push(p.x-run.x[obs[k]]); oy.push(p.y-run.y[obs[k]]); } });
+  if(ts.length>2){ const a=smooth(interp(ts,ox,run.t),2), b=smooth(interp(ts,oy,run.t),2); run.x=run.x.map((x,i)=>x+a[i]); run.y=run.y.map((y,i)=>y+b[i]); }
+  return { name:Object.entries(nm).sort((a,b)=>b[1]-a[1])[0]?.[0]||'', ok, ways:W.map(w=>w.pts.map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)])) };
+}
+
+// ---------- strada di riferimento, curve ----------
+function makeRef(run, step=2) {
+  const pts=[]; let k=0; const end=run.s[run.s.length-1];
+  for(let s=0;s<=end;s+=step){ while(k<run.s.length-1&&run.s[k]<s) k++; pts.push([run.x[k],run.y[k]]); }
+  return pts;
+}
+function corners(run) {
+  const k=smooth(run.yaw.map((w,i)=>run.v[i]>3?w/run.v[i]:0),0.25), s=run.s, out=[]; let c=null;
+  const close=()=>{ if(c) out.push(c); c=null; };
+  for(let i=0;i<k.length;i++){ const on=Math.abs(k[i])>1/160, sg=Math.sign(k[i]);
+    if(on){ if(c&&(c.sg!==sg||s[i]-s[c.b]>15)) close(); if(!c) c={a:i,b:i,sg}; c.b=i; } }
+  close();
+  return out.map(c=>{ let deg=0,pk=c.a; const sm=(s[c.a]+s[c.b])/2; let k1=0,k2=0;
+      for(let i=c.a;i<=c.b;i++){ const d=Math.abs(run.yaw[i])*DT; deg+=d/D2R; (s[i]<sm)?k1+=d:k2+=d; if(Math.abs(k[i])>Math.abs(k[pk])) pk=i; }
+      const r=k2/(k1||1e-6), p=(s[pk]-s[c.a])/((s[c.b]-s[c.a])||1);
+      return {s0:s[c.a],s1:s[c.b],sa:s[pk],R:1/Math.abs(k[pk]),deg,dir:c.sg>0?'destra':'sinistra',type:r>1.3&&p>.5?'si stringe':r<0.77&&p<.5?'si apre':'costante'}; })
+    .filter(c=>c.deg>22&&c.s1-c.s0>8).map((c,i)=>({n:i+1,...c}));
+}
+// ascissa del giro sulla strada di riferimento; null se non è la stessa strada nello stesso verso
+function align(ref, run, step=2) {
+  const m=ref.length, rs=new Float64Array(run.s.length).fill(NaN); let j=-1, hit=0, tot=0;
+  const near=(x,y,a,b)=>{ let best=1e9,bi=-1; for(let i=Math.max(0,a);i<Math.min(m,b);i++){ const d=(ref[i][0]-x)**2+(ref[i][1]-y)**2; if(d<best){best=d;bi=i;} } return [Math.sqrt(best),bi]; };
+  const pos=[],si=[]; let last=-9, miss=0;
+  for(let i=0;i<run.s.length;i++){ if(run.s[i]-last<2) continue; last=run.s[i]; tot++;
+    let [d,b]=j<0||miss>20?near(run.x[i],run.y[i],0,m):near(run.x[i],run.y[i],j-4,j+40);
+    if(d>25||b<0){ miss++; continue; }
+    const q=Math.min(m-1,b+3),p=Math.max(0,b-3),e=Math.min(run.x.length-1,i+4),dot=(ref[q][0]-ref[p][0])*(run.x[e]-run.x[i])+(ref[q][1]-ref[p][1])*(run.y[e]-run.y[i]);
+    if(dot<0){ miss++; continue; }
+    miss=0; j=b; hit++; const A=ref[p],B=ref[q],L=Math.hypot(B[0]-A[0],B[1]-A[1])||1, pr=((run.x[i]-A[0])*(B[0]-A[0])+(run.y[i]-A[1])*(B[1]-A[1]))/L;
+    pos.push(p*step+pr); si.push(run.t[i]); }
+  const cover=pos.length?(Math.max(...pos.slice(-5))-pos[0])/(m*step):0; if(hit<20||(hit/tot<0.6&&cover<0.6)) return null;
+  for(let i=1;i<pos.length;i++) pos[i]=Math.max(pos[i],pos[i-1]);
+  const a=interp(si,pos,run.t); for(let i=0;i<a.length;i++) if(run.t[i]>=si[0]-.1&&run.t[i]<=si[si.length-1]+.1) rs[i]=a[i];
+  // l'inerziale dà la distanza fine, la strada la posizione assoluta
+  const off=smooth(rs.map((r,i)=>isNaN(r)?0:r-run.s[i]),1); return rs.map((r,i)=>isNaN(r)?NaN:(i>60&&i<rs.length-60&&!isNaN(rs[i-60])&&!isNaN(rs[i+60]))?run.s[i]+off[i]:r);
+}
+function brakes(run, rs) {
+  const ev=[], L=run.lon; let c=null;
+  for(let i=0;i<L.length;i++){ if(!c){ if(L[i]<-0.13&&run.v[i]>3) c={a:i,pk:i}; } else { if(L[i]<L[c.pk]) c.pk=i; if(L[i]>-0.07||i===L.length-1||run.v[i]<1){ c.b=i; ev.push(c); c=null; } } }
+  const m=[]; for(const e of ev){ const p=m[m.length-1]; if(p&&e.a-p.b<8){ p.b=e.b; if(L[e.pk]<L[p.pk]) p.pk=e.pk; } else m.push(e); }
+  return m.filter(e=>(e.b-e.a)*DT>0.4&&L[e.pk]<-0.18).map(e=>({i0:e.a,i1:e.b,ip:e.pk,s0:rs[e.a],s1:rs[e.b],sp:rs[e.pk],v0:run.v[e.a],v1:run.v[e.b],peak:-L[e.pk],dur:(e.b-e.a)*DT,x:run.x[e.a],y:run.y[e.a]})).filter(e=>!isNaN(e.s0));
+}
+function cornerStats(run, rs, cs, br) {
+  const idx=s=>{ let a=-1; for(let i=0;i<rs.length;i++) if(rs[i]>=s){a=i;break;} return a; };
+  return cs.map((c,ci)=>{
+    const a=idx(c.s0), b=idx(c.s1), m=idx(c.sa); if(a<0||b<0||b<=a||rs[a]-c.s0>15) return null;
+    const prev=ci?cs[ci-1].sa:-1e9, mine=br.filter(e=>e.s0>prev&&e.s0<c.s1&&e.s1>c.s0-70&&e.s0<c.sa+5);
+    let im=a,lg=0,g=0; for(let i=Math.max(0,a-20);i<=b;i++){ if(run.v[i]<run.v[im]) im=i; if(i>=a){ lg=Math.max(lg,Math.abs(run.lat[i])); g=Math.max(g,Math.hypot(run.lat[i],run.lon[i])); } }
+    let gas=null; for(let i=im;i<Math.min(run.lon.length-8,b+60);i++){ let ok=true; for(let j=i;j<i+8;j++) if(run.lon[j]<0.04){ok=false;break;} if(ok){gas=rs[i];break;} }
+    // riprese di sterzo: cali dei g laterali seguiti da una risalita, dentro la curva
+    let hi=0,lo=0,down=false,cor=0; const y=smooth(run.lat,0.12);
+    for(let i=a;i<=b;i++){ const z=Math.abs(y[i])*(Math.sign(y[i])===(c.dir==='destra'?1:-1)?1:0); if(!down){ if(z>hi) hi=z; else if(hi-z>0.1){down=true;lo=z;} } else { if(z<lo) lo=z; else if(z-lo>0.1){cor++;down=false;hi=z;} } }
+    const B=mine[0]||null;
+    return { n:c.n, brake:B?c.s0-B.s0:null, vb:B?B.v0:null, peak:B?Math.max(...mine.map(e=>e.peak)):null, peakS:B?mine.reduce((p,e)=>e.peak>p.peak?e:p).sp-c.s0:null, nb:mine.length, len:B?mine[mine.length-1].s1-B.s0:null, vin:run.v[a], vmin:run.v[im], vout:run.v[b], lat:lg, g, gas:gas==null||isNaN(gas)?null:gas-c.sa, cor };
+  });
+}
+function advice(c, r) {
+  if(!r) return 'Curva non percorsa in questo giro.';
+  if(r.nb>1) return `Hai frenato ${r.nb} volte per la stessa curva: la prima frenata non bastava. Una sola, più decisa all'inizio e rilasciata piano, lascia l'auto più stabile.`;
+  if(c.type==='si stringe'&&r.gas!=null&&r.gas<-3) return `La curva si stringe e hai ridato gas ${Math.round(-r.gas)} m prima del punto più stretto: il peso va dietro proprio quando serve sul davanti, e l'anteriore allarga.`;
+  if(r.peakS!=null&&r.peakS>10) return `Il picco di frenata cade ${Math.round(r.peakS)} m dentro la curva: il grosso della frenata va finito a ruote dritte.`;
+  if(r.cor>=2) return `I g laterali calano e risalgono ${r.cor} volte: di solito è lo sterzo ripreso a metà curva. Guarda più avanti e cerca un angolo solo.`;
+  if(c.type==='si stringe') return 'La curva si stringe: velocità tenuta fino al punto più stretto, gas ripreso dopo. È il modo giusto di farla.';
+  return 'Pulita: niente doppie frenate né riprese di sterzo evidenti.';
+}
+
+// ---------- guida simulata: dati grezzi con rumore, ritardo GPS e telefono montato storto ----------
+function simulate(seed, pace=1, reps=1) {
+  let z=seed*7919+13; const rnd=()=>{ z=(z*1664525+1013904223)%4294967296; return z/4294967296; }, ng=()=>Math.sqrt(-2*Math.log(rnd()+1e-9))*Math.cos(2*Math.PI*rnd());
+  const plan=[[130,0],[45,-60,60],[70,0],[55,40,40],[60,0],[60,-14,14],[85,0],[75,70,22],[95,0],[50,-35,-35],[25,0],[50,38,38],[140,0],[62,13,15],[60,0],[75,-55,-24],[120,0],[40,80,80],[90,0]].flatMap((p,_,a)=>[p]); if(reps>1){ const one=[...plan]; for(let i=1;i<reps;i++) plan.push(...one); }
+  const ds=0.5, K=[]; plan.forEach((p,pi)=>{ const N=Math.round(p[0]/ds); let r1=p[1],r2=p[2]; if(p[0]===60&&r1===-14) r2=-14; if(r1===-60) r2=-60;
+    for(let i=0;i<N;i++){ const u=i/N; if(!r1){K.push(0);continue;} const k=1/r1+(1/r2-1/r1)*u, e=Math.min(1,u/.2,(1-u)/.2); K.push(k*e*e*(3-2*e)); } });
+  const n=K.length, al=plan.map(()=>0.45*G*pace*(1+0.05*ng())), vt=K.map(()=>22*Math.sqrt(pace));
+  let q=0; plan.forEach((p,pi)=>{ const N=Math.round(p[0]/ds); for(let i=0;i<N;i++,q++) if(Math.abs(K[q])>1e-4) vt[q]=Math.min(vt[q],Math.sqrt(al[pi]/Math.abs(K[q]))); });
+  if(seed===2) for(let i=1740;i<1752;i++) vt[i]=Math.min(vt[i],12.5); // doppia frenata voluta
+  const ab=3.6*(1+.08*ng()), ac=1.9; vt[0]=6; for(let i=n-2;i>=0;i--) vt[i]=Math.min(vt[i],Math.sqrt(vt[i+1]**2+2*ab*ds)); for(let i=1;i<n;i++) vt[i]=Math.min(vt[i],Math.sqrt(vt[i-1]**2+2*ac*ds));
+  // tempo
+  const h=0.02, T=[],X=[],Y=[],V=[],A=[],Om=[],Hd=[],S=[]; let s=0,x=0,y=0,hd=.6,t=0;
+  while(s<(n-2)*ds){ const i=s/ds|0, v=vt[i]+(vt[i+1]-vt[i])*(s/ds-i), k=K[i]; T.push(t);X.push(x);Y.push(y);V.push(v);Om.push(k*v);Hd.push(hd);S.push(s); hd+=k*v*h; x+=Math.sin(hd)*v*h; y+=Math.cos(hd)*v*h; s+=v*h; t+=h; }
+  let Vs=Float64Array.from(V); Vs=box(box(Vs,6),6); for(let i=0;i<Vs.length;i++) A.push(i&&i<Vs.length-1?(Vs[i+1]-Vs[i-1])/(2*h):0);
+  // rotazione del telefono nel supporto
+  const e1=.5,e2=-.9,e3=.35,c=Math.cos,si=Math.sin,rot=([a,b,d])=>{ [a,b]=[a*c(e1)-b*si(e1),a*si(e1)+b*c(e1)]; [b,d]=[b*c(e2)-d*si(e2),b*si(e2)+d*c(e2)]; [a,d]=[a*c(e3)-d*si(e3),a*si(e3)+d*c(e3)]; return [a,b,d]; };
+  const imu=[],gps=[],P=project(46.2,12.7); let nx=0,ny=0;
+  for(let i=0;i<T.length;i++){ const sl=.07*si(S[i]/160), vib=.35; const a=rot([A[i]+G*sl+vib*ng(), -Vs[i]*Om[i]*1.06+vib*ng(), G+vib*1.5*ng()]), w=rot([1.5*ng(),1.5*ng(),-Om[i]/D2R+.4+1.2*ng()]);
+    imu.push([T[i],...a,...w]); }
+  for(let k=0;k<t;k++){ const i=Math.min(T.length-1,k/h|0), l=Math.max(0,i-20); nx=.9*nx+.9*ng(); ny=.9*ny+.9*ng(); const p=P.ll(X[l]+nx,Y[l]+ny); gps.push([k,p[0],p[1],Math.max(0,Vs[l]+.12*ng()),((Hd[l]+.015*ng())/D2R%360+360)%360,5]); }
+  return { gps, imu, truth:{T,S,V:Vs,A,lat:Vs.map((v,i)=>v*Om[i]/G),X,Y} };
+}
+return { process, routeName, onRoad, overpassQuery, matchRoad, makeRef, corners, align, brakes, cornerStats, advice, simulate, project, DT };
+})();
+if (typeof module!=='undefined') module.exports=Core;
+</script>
+<script>{
+const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), kmh=v=>Math.round(v*3.6), f2=x=>x.toFixed(2).replace('.',','), col={brake:'#ff5a4c',gas:'#74d6a3',lat:'#86b9ff',ink:'#f4f3ef',dim:'#b3b8b8',line:'#454b4f'};
+const show=id=>{ for(const k of ['home','view','live']) $(k).hidden=k!==id; scrollTo(0,0); }, msg=t=>{ $('msg').textContent=t||''; $('msg').hidden=!t; };
+// ---- archivio: IndexedDB, in memoria se non disponibile
+const mem={runs:new Map(),roads:new Map(),live:new Map()}; let dbp=null, memOnly=false;
+const open=()=>dbp||(dbp=new Promise(r=>{ try{ const q=indexedDB.open('curve',1); q.onupgradeneeded=()=>['runs','roads','live'].forEach(s=>q.result.createObjectStore(s,{keyPath:'id'})); q.onsuccess=()=>r(q.result); q.onerror=()=>{memOnly=true;r(null);}; }catch(e){memOnly=true;r(null);} }));
+const tx=async(s,m,fn)=>{ const d=await open(); return new Promise((ok,no)=>{ const t=d.transaction(s,m), q=fn(t.objectStore(s)); t.oncomplete=()=>ok(q&&q.result); t.onerror=t.onabort=()=>no(t.error); }); };
+const all=async s=>{ await open(); return memOnly?[...mem[s].values()]:tx(s,'readonly',o=>o.getAll()); };
+const put=async(s,v)=>{ await open(); return memOnly?void mem[s].set(v.id,v):tx(s,'readwrite',o=>o.put(v)); };
+const del=async(s,id)=>{ await open(); return memOnly?void mem[s].delete(id):tx(s,'readwrite',o=>o.delete(id)); };
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+// ---- registrazione
+let R=null, lock=null;
+const wake=async()=>{ try{ lock=await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>{lock=null;}); return true; }catch(e){ return false; } };
+function motion(e){ if(!R) return; const a=e.accelerationIncludingGravity,w=e.rotationRate||{}; if(!a||a.x==null) return; const t=(Date.now()-R.t0)/1000;
+  const b=R.b; b.n++; b.s[0]+=a.x;b.s[1]+=a.y;b.s[2]+=a.z;b.s[3]+=w.alpha||0;b.s[4]+=w.beta||0;b.s[5]+=w.gamma||0;b.t+=t;
+  if(t-b.t0>=.04){ R.imu.push([+(b.t/b.n).toFixed(3),...b.s.map(x=>+(x/b.n).toFixed(3))]); R.b={n:0,s:[0,0,0,0,0,0],t:0,t0:t}; R.lm=t; } }
+function fix(p){ if(!R) return; const c=p.coords,t=(p.timestamp-R.t0)/1000; if(t<-1||(R.gps.length&&t<=R.gps[R.gps.length-1][0])) return; R.gps.push([+t.toFixed(3),+c.latitude.toFixed(7),+c.longitude.toFixed(7),c.speed,c.heading==null||isNaN(c.heading)?null:c.heading,c.accuracy]); R.acc=c.accuracy; R.lg=t; R.err=null; locate(c); }
+// riconosce le strade gia' salvate appena ti muovi; ci riprova ogni 50 metri
+function locate(c){ if(R.road||!R.known||c.accuracy>30) return; const o=R.at; if(!o){ R.at=[c.latitude,c.longitude]; return; } const d=Core.project(o[0],o[1]).xy(c.latitude,c.longitude); if(Math.hypot(...d)<50) return; R.at=[c.latitude,c.longitude]; R.tried=true;
+  for(const k of R.known){ const P=Core.project(k.lat0,k.lon0),a=P.xy(...o),b=P.xy(c.latitude,c.longitude); if(Core.onRoad(k.ref,a[0],a[1],b[0],b[1])){ R.road=k.name; return; } } }
+async function start(){
+  msg(''); if(!isSecureContext) return msg('I sensori funzionano solo su un indirizzo https.');
+  if(!('geolocation' in navigator)||typeof DeviceMotionEvent==='undefined') return msg('Questo dispositivo non offre GPS e sensori di movimento al browser.');
+  try{ if(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted') return msg('Permesso al movimento negato. Chiudi e riapri l\'app, poi premi Consenti.'); }catch(e){ return msg('Non riesco a chiedere il permesso al movimento: '+e.message); }
+  R={id:uid(),t0:Date.now(),gps:[],imu:[],b:{n:0,s:[0,0,0,0,0,0],t:0,t0:0},fg:0,fi:0,part:0,holes:0};
+  addEventListener('devicemotion',motion); R.w=navigator.geolocation.watchPosition(fix,e=>{ if(R) R.err=e.code===1?'permesso negato':'segnale assente'; },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  R.awake=await wake(); all('roads').then(k=>{ if(R) R.known=k.filter(x=>!x.demo); }).catch(()=>{}); show('live'); R.iv=setInterval(tick,1000); tick();
+}
+function tick(){ if(!R) return; const s=(Date.now()-R.t0)/1000|0; $('lt').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');
+  const g=R.err?'GPS: '+R.err:R.acc==null?'GPS: cerco i satelliti':R.acc<=12?'GPS: buono':'GPS: impreciso ('+Math.round(R.acc)+' m)';
+  $('ls').innerHTML=[R.road?'Strada: '+R.road:R.tried?'Strada: nuova, la cerco alla fine':'Strada: la riconosco appena ti muovi',g,R.imu.length&&s-R.lm<3?'Sensori: attivi':s>3?'Sensori: non arrivano dati':'Sensori: avvio',R.awake?'Schermo: resta acceso':'Schermo: togli il blocco automatico dalle impostazioni',R.holes?'Interruzioni: '+R.holes:''].filter(Boolean).map(x=>'<li>'+esc(x)+'</li>').join('');
+  if(s&&s%10===0) flush(); }
+async function flush(){ const r=R; if(!r||r.fl) return; const g=r.gps.slice(r.fg),m=r.imu.slice(r.fi); if(!g.length&&!m.length) return; r.fl=true;
+  try{ await put('live',{id:r.id+':'+String(r.part).padStart(5,'0'),run:r.id,t0:r.t0,gps:g,imu:m}); r.part++; r.fg+=g.length; r.fi+=m.length; }catch(e){} r.fl=false; }
+document.addEventListener('visibilitychange',async()=>{ if(!R) return; if(document.hidden){ R.holes++; flush(); } else R.awake=await wake(); });
+async function stop(){ const r=R; if(!r) return; R=null; clearInterval(r.iv); removeEventListener('devicemotion',motion); navigator.geolocation.clearWatch(r.w); try{ lock&&lock.release(); }catch(e){}
+  $('live').hidden=true; show('home'); await save({id:r.id,t0:r.t0,gps:r.gps,imu:r.imu}); }
+async function clearLive(id){ for(const p of await all('live')) if(p.run===id) await del('live',p.id); }
+async function save(raw,opt={}){
+  msg('Analizzo la guida…'); await new Promise(r=>setTimeout(r,30)); let ok=false;
+  try{ const run=Core.process(raw); if(run.error){ msg(run.error); await clearLive(raw.id); return list(); }
+    if(run.s[run.s.length-1]<200){ msg('Percorso sotto i 200 metri: non lo salvo.'); await clearLive(raw.id); return list(); }
+    await put('runs',{id:raw.id,t0:raw.t0,demo:!!opt.demo,raw:{gps:raw.gps,imu:raw.imu},road:null}); ok=true; await clearLive(raw.id);
+    await attach(raw.id,opt); if(!opt.quiet) msg('');
+  }catch(e){ msg((ok?'Guida salvata, ma l\'analisi non è riuscita: ':'Non sono riuscito a salvare: ')+e.message); }
+  if(!opt.quiet) await list();
+}
+async function osm(run){ const body='data='+encodeURIComponent(Core.overpassQuery(run));
+  for(const u of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){ const c=new AbortController(),k=setTimeout(()=>c.abort(),30000);
+    try{ const r=await fetch(u,{method:'POST',body,headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:c.signal}); if(r.ok) return (await r.json()).elements; }catch(e){}finally{clearTimeout(k);} } return null; }
+// coordinate del giro riportate nel sistema della strada
+function toRoad(run,road){ const P=Core.project(road.lat0,road.lon0),[a,b]=P.xy(run.proj.lat0,run.proj.lon0); run.x=run.x.map(v=>v+a); run.y=run.y.map(v=>v+b); run.proj=P; return run; }
+async function attach(id,opt={}){
+  const rec=(await all('runs')).find(r=>r.id===id), base=Core.process(rec.raw), roads=await all('roads');
+  for(const rd of roads){ if(!!rd.demo!==!!rec.demo) continue; const r=toRoad({...base},rd); if(rd.ways&&rd.ways.length) snapTo(r,rd); if(Core.align(rd.ref,r)){ rec.road=rd.id; await put('runs',rec); return; } }
+  let m=null; if(!rec.demo){ msg('Cerco la strada su OpenStreetMap…'); const el=await osm(base); if(el) m=Core.matchRoad(base,el); if(el){ rec.el=slim(el); rec.els=el; } }
+  const rd={id:uid(),demo:rec.demo,lat0:base.proj.lat0,lon0:base.proj.lon0,via:m&&m.name||'',name:rec.demo?'Strada di esempio':m&&(Core.routeName(base,rec.els)||m.name)||'Strada senza nome',osm:!!m,ways:m?rec.el:[],ref:Core.makeRef(base),corners:Core.corners(base),len:base.s[base.s.length-1]};
+  delete rec.el; delete rec.els; rec.road=rd.id; await put('roads',rd); await put('runs',rec);
+}
+const slim=el=>el.filter(w=>w.geometry).map(w=>({nodes:w.nodes,tags:{name:w.tags?.name,ref:w.tags?.ref},geometry:w.geometry}));
+const snapTo=(run,rd)=>{ try{ Core.matchRoad(run,rd.ways); }catch(e){} };
+function analyse(rec,rd){ const r=Core.process(rec.raw); toRoad(r,rd); if(rd.ways.length) snapTo(r,rd); const rs=Core.align(rd.ref,r); if(!rs) return null; const br=Core.brakes(r,rs); return {id:rec.id,t0:rec.t0,r,rs,br,st:Core.cornerStats(r,rs,rd.corners,br)}; }
+
+// ---- elenco strade
+const thumb=ref=>{ let a=1e9,b=1e9,c=-1e9,d=-1e9; for(const p of ref){a=Math.min(a,p[0]);c=Math.max(c,p[0]);b=Math.min(b,p[1]);d=Math.max(d,p[1]);} const k=Math.min(88/(c-a||1),64/(d-b||1)),st=Math.ceil(ref.length/150);
+  return `<svg viewBox="0 0 96 72" aria-hidden="true"><path d="M${ref.filter((_,i)=>i%st===0).map(p=>((p[0]-(a+c)/2)*k+48).toFixed(1)+' '+(36-(p[1]-(b+d)/2)*k).toFixed(1)).join('L')}" fill="none" stroke="#f4f3ef" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>`; };
+async function list(){ const [rd,ru]=[await all('roads'),await all('runs')]; const L=rd.map(r=>({r,u:ru.filter(x=>x.road===r.id)})).filter(x=>x.u.length).sort((a,b)=>(a.r.demo-b.r.demo)||Math.max(...b.u.map(x=>x.t0))-Math.max(...a.u.map(x=>x.t0)));
+  const orf=ru.filter(x=>!x.road);
+  $('roads').innerHTML='<h2 style="margin-bottom:12px">Le tue strade</h2>'+L.map(({r,u})=>`<button class="road" data-r="${esc(r.id)}">${thumb(r.ref)}<span><b>${esc(r.name)}</b><span class="dim">${(r.len/1000).toFixed(1).replace('.',',')} km, ${r.corners.length} curve, ${u.length} ${u.length===1?'passaggio':'passaggi'}${r.demo?'. Dati simulati':r.osm?'':'. Non agganciata alla mappa'}</span></span></button>`).join('')+orf.map(x=>`<button class="road" data-o="${esc(x.id)}"><span></span><span><b>Guida da analizzare</b><span class="dim">Tocca per riprovare</span></span></button>`).join('');
+}
+$('roads').onclick=async e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.o){ try{ await attach(b.dataset.o); msg(''); }catch(x){ msg('Analisi non riuscita: '+x.message); } return list(); } openRoad(b.dataset.r); };
+
+// ---- vista strada
+let V=null; const MODES=[['long','Freno e gas'],['lat','G in curva'],['v','Velocità']];
+async function openRoad(id){
+  msg('Apro la strada…'); await new Promise(r=>setTimeout(r,30)); let rd=(await all('roads')).find(r=>r.id===id); const recs=(await all('runs')).filter(r=>r.road===id).sort((a,b)=>b.t0-a.t0);
+  if(!rd.demo&&!rd.osm&&navigator.onLine){ msg('Cerco la strada su OpenStreetMap…'); const o=recs[recs.length-1],base=Core.process(o.raw),el=await osm(base),m=el&&Core.matchRoad(base,el); if(m){ rd={...rd,osm:true,ways:slim(el),lat0:base.proj.lat0,lon0:base.proj.lon0,ref:Core.makeRef(base),corners:Core.corners(base),via:m.name,name:rd.name==='Strada senza nome'?Core.routeName(base,el)||m.name||rd.name:rd.name}; await put('roads',rd); } }
+  const A=recs.map(r=>{ try{return analyse(r,rd);}catch(e){return null;} }).filter(Boolean); msg(''); if(!A.length) return msg('Non riesco a rileggere i passaggi di questa strada.');
+  const P=Core.project(rd.lat0,rd.lon0); V={rd,A,k:0,mode:'long',cur:0,box:null,corner:null,bg:rd.ways.map(w=>w.geometry.map(g=>P.xy(g.lat,g.lon)))}; show('view'); setRun(0);
+}
+const cur=()=>V.A[V.k];
+function setRun(k){ V.k=k; const a=cur(),{r,br,st}=a,rd=V.rd; V.cur=br[0]?br[0].i0:0;
+  $('vn').textContent=rd.name; $('vs').textContent=(rd.via&&rd.via!==rd.name?rd.via+', ':'')+(rd.len/1000).toFixed(1).replace('.',',')+' km, '+rd.corners.length+' curve'+(rd.demo?'. Dati simulati, non una guida vera.':rd.osm?'':'. Non agganciata alla mappa: riprovo quando la apri con internet.');
+  $('runs').innerHTML=V.A.map((x,i)=>`<button data-i="${i}" aria-pressed="${i===k}">${new Date(x.t0).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</button>`).join('');
+  $('modes').innerHTML=MODES.map(m=>`<button data-m="${m[0]}" aria-pressed="${m[0]===V.mode}">${m[1]}</button>`).join('');
+  const mx=(x,s)=>x.reduce((p,q)=>Math.max(p,s*q),0), ok=st.filter(Boolean), two=ok.filter(s=>s.nb>1).length;
+  $('sum').innerHTML=[[br.length,'frenate'],[f2(Math.max(0,...br.map(b=>b.peak)))+' g','frenata più forte'],[f2(mx(r.lat.map(Math.abs),1))+' g','massimo in curva'],[f2(mx(r.lon,1))+' g','massimo in accelerazione'],[two,two===1?'curva con doppia frenata':'curve con doppia frenata'],[ok.filter(s=>s.cor>1).length,'curve con sterzo ripreso']].map(x=>`<div><div class="num">${x[0]}</div><span class="dim">${x[1]}</span></div>`).join('');
+  $('cnote').textContent=V.A.length>1?'Nelle strisce, ogni punto rosso è dove hai iniziato a frenare in un passaggio. Quello grande è il passaggio scelto.':'Rifai la stessa strada nello stesso verso e qui vedrai quanto si sposta il punto di frenata.';
+  cornersUI(); const q=r.q; $('qual').textContent=(q.imu?`GPS: errore tipico dichiarato ${Math.round(q.acc)} m, ritardo stimato ${q.lagP.toFixed(1).replace('.',',')} s (corretto). `+(q.accOk&&q.gyroOk?'I sensori concordano col GPS: telefono fissato bene.':'I sensori non concordano col GPS: probabilmente il telefono si muoveva. I g vengono in parte dal solo GPS e sono meno precisi.'):'Sensori di movimento mancanti: i g vengono dal solo GPS e i picchi sono smussati.')+(q.gap>3?` C'è un buco di ${Math.round(q.gap)} secondi nei dati: lì intorno i valori non sono affidabili.`:'');
+  draw(); }
+function cornersUI(){ const a=cur(); $('cl').innerHTML=V.rd.corners.map((c,i)=>{ const s=a.st[i], dist=V.A.map(x=>x.st[i]&&x.st[i].brake).filter(x=>x!=null), sp=dist.length>1?Math.max(...dist)-Math.min(...dist):null;
+  const M=s?[[s.brake==null?'nessuna':Math.round(s.brake)>=0?Math.round(s.brake)+' m prima':Math.round(-s.brake)+' m dentro','inizio frenata'],[s.peak==null?'–':f2(s.peak)+' g','picco frenata'],[f2(s.lat)+' g','in curva'],[`${kmh(s.vin)} / ${kmh(s.vmin)} / ${kmh(s.vout)}`,'km/h dentro, minimo, fuori'],[s.gas==null?'–':Math.abs(s.gas)<3?'al punto stretto':Math.round(Math.abs(s.gas))+' m '+(s.gas<0?'prima':'dopo'),'gas, dal punto più stretto']]:[];
+  return `<article class="cor"><header data-c="${i}" tabindex="0" role="button" aria-label="Mostra la curva ${c.n} sulla mappa"><span class="badge num">${c.n}</span><div><h3 style="font-size:22px">${c.deg>150?'Tornante a '+c.dir:'Curva a '+c.dir}${c.type==='costante'?'':', '+c.type}</h3><span class="dim">raggio ${Math.round(c.R)} m, ${Math.round(c.deg)}°</span></div></header><div class="ms">${M.map(m=>`<div><div class="num">${m[0]}</div><small>${m[1]}</small></div>`).join('')}</div><p>${esc(Core.advice(c,s))}</p>${dist.length>1?`<canvas class="strip" data-s="${i}" aria-label="Punti di frenata nei passaggi"></canvas><small class="dim">${sp<8?'Punto di frenata costante: '+Math.round(sp)+' m di differenza, dentro l\'errore del GPS.':'Il punto di frenata si sposta di '+Math.round(sp)+' m fra i passaggi.'}</small>`:''}</article>`; }).join('');
+  document.querySelectorAll('.strip').forEach(strip); }
+function ctx(c){ const d=Math.min(3,devicePixelRatio||1),w=c.clientWidth,h=c.clientHeight; if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=w*d;c.height=h*d;} const g=c.getContext('2d'); g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,w,h); g.font='500 13px Barlow,system-ui,sans-serif'; return [g,w,h]; }
+function strip(c){ const i=+c.dataset.s,k=V.rd.corners[i],[g,w]=ctx(c),far=Math.max(40,...V.A.map(x=>x.st[i]&&x.st[i].brake||0))+10,tot=far+k.s1-k.s0,X=s=>8+(s+far)/tot*(w-16);
+  g.strokeStyle=col.line;g.lineWidth=8;g.lineCap='round';g.beginPath();g.moveTo(X(-far),22);g.lineTo(X(k.s1-k.s0),22);g.stroke(); g.strokeStyle=col.lat;g.beginPath();g.moveTo(X(0),22);g.lineTo(X(k.s1-k.s0),22);g.stroke();
+  g.fillStyle=col.dim;g.fillText('inizio curva',Math.min(X(0),w-76),54); V.A.forEach((x,j)=>{ const b=x.st[i]&&x.st[i].brake; if(b==null) return; g.globalAlpha=j===V.k?1:.6;g.fillStyle=col.brake;g.beginPath();g.arc(X(-b),22,j===V.k?9:5,0,7);g.fill(); if(j===V.k){g.strokeStyle='#202325';g.lineWidth=2;g.stroke();} }); g.globalAlpha=1; }
+const mix=(a,b,u)=>{ const h=x=>[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)),p=h(a),q=h(b); u=Math.max(0,Math.min(1,u)); return `rgb(${p.map((x,i)=>Math.round(x+(q[i]-x)*u))})`; };
+function colour(r,i){ if(V.mode==='long') return r.lon[i]<0?mix('#e9e7e1',col.brake,-r.lon[i]/.3):mix('#e9e7e1',col.gas,r.lon[i]/.2); if(V.mode==='lat') return mix('#e9e7e1','#3f86f0',Math.abs(r.lat[i])/.6); return mix('#5b6468','#fff3c4',(r.v[i]*3.6-20)/80); }
+let T=null;
+function viewBox(w,h){ if(V.box) return V.box; let a=1e9,b=1e9,c=-1e9,d=-1e9; for(const p of V.rd.ref){a=Math.min(a,p[0]);c=Math.max(c,p[0]);b=Math.min(b,p[1]);d=Math.max(d,p[1]);} return V.box={x:(a+c)/2,y:(b+d)/2,k:Math.min((w-70)/(c-a||1),(h-110)/(d-b||1),8)}; }
+function drawMap(){ const [g,w,h]=ctx($('map')),b=viewBox(w,h),a=cur(),r=a.r,X=x=>(x-b.x)*b.k+w/2,Y=y=>h/2-(y-b.y)*b.k+14; T={w,h};
+  g.lineJoin=g.lineCap='round'; g.strokeStyle='#3a4044';g.lineWidth=Math.max(3,Math.min(14,6*b.k)); for(const q of V.bg){g.beginPath();q.forEach((p,i)=>i?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1])));g.stroke();}
+  const lw=Math.max(5,Math.min(11,5*b.k)); let last=0; g.lineCap='butt'; for(let i=2;i<r.x.length;i+=2){ const x=X(r.x[i]),y=Y(r.y[i]),x0=X(r.x[last]),y0=Y(r.y[last]); if(Math.hypot(x-x0,y-y0)<2.5) continue; if(x>-20&&x<w+20&&y>-20&&y<h+20){ g.strokeStyle=colour(r,i);g.lineWidth=lw;g.beginPath();g.moveTo(x0-(x-x0)*.15,y0-(y-y0)*.15);g.lineTo(x,y);g.stroke(); } last=i; }
+  for(const e of a.br){ const i=e.i0,j=Math.min(r.x.length-1,i+4),x=X(r.x[i]),y=Y(r.y[i]),dx=X(r.x[j])-x,dy=Y(r.y[j])-y,l=Math.hypot(dx,dy)||1,n=lw/2+7; g.strokeStyle=col.brake;g.lineWidth=4;g.beginPath();g.moveTo(x-dy/l*n,y+dx/l*n);g.lineTo(x+dy/l*n,y-dx/l*n);g.stroke(); }
+  g.font='700 16px "Barlow Condensed",sans-serif';g.textAlign='center';g.textBaseline='middle'; const used=[]; for(const c of V.rd.corners){ const i=Math.min(V.rd.ref.length-1,Math.round(c.sa/2)),p=V.rd.ref[i],q=V.rd.ref[Math.min(V.rd.ref.length-1,i+3)],o=V.rd.ref[Math.max(0,i-3)]; const dx=q[0]-o[0],dy=q[1]-o[1],l=Math.hypot(dx,dy)||1,sg=c.dir==='destra'?-1:1,x=X(p[0])+sg*dy/l*(lw+17),y=Y(p[1])+sg*dx/l*(lw+17); if(used.some(u=>Math.hypot(u[0]-x,u[1]-y)<20)) continue; used.push([x,y]); g.fillStyle=col.ink;g.beginPath();g.roundRect(x-11,y-11,22,22,5);g.fill();g.fillStyle='#1b1d1e';g.fillText(c.n,x,y+1); }
+  g.textAlign='left';g.textBaseline='alphabetic'; const i=V.cur;g.fillStyle='#fff';g.strokeStyle='#111';g.lineWidth=3;g.beginPath();g.arc(X(r.x[i]),Y(r.y[i]),9,0,7);g.fill();g.stroke();
+  const mt=[10,20,50,100,200,500,1000,2000].find(m=>m*b.k>50)||5000;g.strokeStyle=g.fillStyle=col.dim;g.lineWidth=2;g.beginPath();g.moveTo(16,h-14);g.lineTo(16+mt*b.k,h-14);g.stroke();g.font='500 13px Barlow,sans-serif';g.fillText(mt<1000?mt+' m':mt/1000+' km',16,h-20); if(V.rd.osm){g.textAlign='right';g.fillText('© OpenStreetMap',w-12,h-12);g.textAlign='left';} }
+function win(){ const L=V.rd.len; if(V.corner==null) return [0,L]; const c=V.rd.corners[V.corner]; return [Math.max(0,c.s0-90),Math.min(L,c.s1+60)]; }
+function drawTrace(){ const [g,w,h]=ctx($('trace')),{r,rs}=cur(),[s0,s1]=win(),l=38,X=s=>l+(s-s0)/(s1-s0)*(w-l-4); const bands=[[6,82,r.v.map(v=>v*3.6),'km/h',0,Math.max(60,Math.ceil(Math.max(...r.v)*3.6/20)*20),col.ink],[98,72,r.lon,'gas / freno, g',-.6,.4,null],[184,72,r.lat.map(Math.abs),'in curva, g',0,.8,col.lat]];
+  const mxl=Math.max(.5,...r.lon.map(x=>-x)),mxt=Math.max(.6,...r.lat.map(Math.abs)); bands[1][4]=-Math.ceil(mxl*5)/5;bands[2][5]=Math.ceil(mxt*5)/5;
+  g.fillStyle='#2b2f32'; for(const c of V.rd.corners){ const a=Math.max(l,X(c.s0)),b=Math.min(w,X(c.s1)); if(b>a){g.fillRect(a,0,b-a,h);} }
+  for(const [y0,H,d,nm,lo,hi,cl] of bands){ const Y=v=>y0+H-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo)*H; g.strokeStyle=col.line;g.lineWidth=1;g.beginPath();g.moveTo(l,Y(0));g.lineTo(w,Y(0));g.stroke(); g.fillStyle=col.dim;g.textAlign='right'; g.fillText(String(hi).replace('.',','),l-6,y0+10); g.fillText(String(lo).replace('.',',').replace('-','−'),l-6,y0+H+2);g.textAlign='left';
+    let px=null,py;g.lineWidth=2;const sg=[]; for(let i=0;i<d.length;i+=2){ if(isNaN(rs[i])||rs[i]<s0||rs[i]>s1) continue; const x=X(rs[i]),y=Y(d[i]); if(px!=null&&x-px<.6) continue; if(px!=null) sg.push([px,py,x,y,d[i]]); px=x;py=y; }
+    if(cl){g.strokeStyle=cl;g.beginPath();sg.forEach((s,i)=>{if(!i)g.moveTo(s[0],s[1]);g.lineTo(s[2],s[3]);});g.stroke();} else for(const s of sg){ g.fillStyle=s[4]<0?col.brake:col.gas; const z=Y(0);g.fillRect(s[0],Math.min(z,s[3]),s[2]-s[0]+.6,Math.abs(s[3]-z)); }
+    g.font='600 13px Barlow,sans-serif';const tw=g.measureText(nm).width;g.fillStyle='rgba(32,35,37,.8)';g.fillRect(l+4,y0-3,tw+8,17);g.fillStyle=col.ink;g.fillText(nm,l+8,y0+10);g.font='500 13px Barlow,sans-serif'; }
+  const x=X(rs[V.cur]); if(x>=l&&x<=w){g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();} }
+function read(){ const r=cur().r,i=V.cur,b=r.lon[i]; $('read').innerHTML=[[kmh(r.v[i]),'km/h'],[f2(Math.abs(b)),b<-.03?'g, rallenta':b>.03?'g, accelera':'g, costante'],[f2(Math.abs(r.lat[i])),'g '+(r.lat[i]>=0?'a destra':'a sinistra')],[isNaN(cur().rs[i])?'–':Math.round(cur().rs[i]),'metri']].map(x=>`<div><div class="num">${x[0]}</div><small>${x[1]}</small></div>`).join(''); }
+function drawGG(){ const [g,w,h]=ctx($('gg')),r=cur().r,R=h/2-26,M=Math.max(.6,Math.ceil(Math.max(...r.lat.map(Math.abs),...r.lon.map(Math.abs))*5)/5),cx=w/2,cy=h/2; g.strokeStyle=col.line;g.fillStyle=col.dim; for(let m=.2;m<=M+.01;m+=.2){g.beginPath();g.arc(cx,cy,m/M*R,0,7);g.stroke();} g.beginPath();g.moveTo(cx-R,cy);g.lineTo(cx+R,cy);g.moveTo(cx,cy-R);g.lineTo(cx,cy+R);g.stroke();
+  g.globalAlpha=.55; for(let i=0;i<r.t.length;i+=3) if(r.v[i]>3){g.fillStyle=r.lon[i]<-.05?col.brake:r.lon[i]>.05?col.gas:col.lat;g.fillRect(cx+r.lat[i]/M*R-1.5,cy-r.lon[i]/M*R-1.5,3,3);} g.globalAlpha=1;g.fillStyle=col.dim;g.textAlign='center';g.fillText('gas',cx,14);g.fillText('freno',cx,h-5);g.textAlign='right';g.fillText('sinistra',cx-R-8,cy+4);g.textAlign='left';g.fillText('destra',cx+R+8,cy+4);g.fillText(String(M).replace('.',',')+' g',cx+R*.72,cy-R*.76); }
+function draw(){ if(!V||$('view').hidden) return; drawMap();drawTrace();read();drawGG(); }
+$('runs').onclick=e=>{ const b=e.target.closest('button'); if(b) setRun(+b.dataset.i); };
+$('modes').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; V.mode=b.dataset.m; document.querySelectorAll('#modes button').forEach(x=>x.setAttribute('aria-pressed',x===b)); drawMap(); };
+$('fit').onclick=()=>{ V.box=null;V.corner=null;draw(); };
+const pick=e=>{ const h=e.target.closest('header'); if(!h) return; const i=V.corner=+h.dataset.c,c=V.rd.corners[i],a=cur(),s=a.st[i],sb=c.s0-Math.max(20,s&&s.brake||0),p=V.rd.ref.slice(Math.max(0,Math.round(sb/2)-5),Math.round(c.s1/2)+8); let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const q of p){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}
+  V.box={x:(x0+x1)/2,y:(y0+y1)/2,k:Math.min(8,(T.w-90)/(x1-x0+10),(T.h-130)/(y1-y0+10))}; const t=s&&s.brake!=null?c.s0-s.brake:c.s0,j=a.rs.findIndex(v=>v>=t); if(j>=0) V.cur=j; draw(); $('runs').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}); };
+$('cl').onclick=pick; $('cl').onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pick(e); } };
+{ const c=$('trace'); let on=false; const mv=e=>{ const [a,b]=win(),s=a+(e.offsetX-38)/(c.clientWidth-42)*(b-a),rs=cur().rs; let k=0,d=1e9; for(let i=0;i<rs.length;i++){const q=Math.abs(rs[i]-s);if(q<d){d=q;k=i;}} V.cur=k; drawMap();drawTrace();read(); }; c.onpointerdown=e=>{on=true;c.setPointerCapture(e.pointerId);mv(e);}; c.onpointermove=e=>on&&mv(e); c.onpointerup=c.onpointercancel=()=>{on=false;}; }
+{ const c=$('map'),P=new Map(); let moved=0; const sc=(f,x,y)=>{ const b=V.box,k=Math.max(.02,Math.min(12,b.k*f)),dx=x-T.w/2,dy=y-T.h/2-14; b.x+=dx/b.k-dx/k;b.y-=dy/b.k-dy/k;b.k=k; };
+  c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.offsetX,e.offsetY]);moved=0;};
+  c.onpointermove=e=>{ const o=P.get(e.pointerId); if(!o) return; const n=[e.offsetX,e.offsetY]; if(P.size===1){V.box.x-=(n[0]-o[0])/V.box.k;V.box.y+=(n[1]-o[1])/V.box.k;} else { const q=[...P.entries()].find(([k])=>k!==e.pointerId)[1]; sc(Math.hypot(n[0]-q[0],n[1]-q[1])/(Math.hypot(o[0]-q[0],o[1]-q[1])||1),(n[0]+q[0])/2,(n[1]+q[1])/2); } moved+=Math.hypot(n[0]-o[0],n[1]-o[1]); P.set(e.pointerId,n); drawMap(); };
+  c.onpointerup=e=>{ if(P.size===1&&moved<6){ const r=cur().r,x=(e.offsetX-T.w/2)/V.box.k+V.box.x,y=-(e.offsetY-T.h/2-14)/V.box.k+V.box.y; let k=0,d=1e18; for(let i=0;i<r.x.length;i++){const q=(r.x[i]-x)**2+(r.y[i]-y)**2;if(q<d){d=q;k=i;}} V.cur=k;drawMap();drawTrace();read(); } P.delete(e.pointerId); }; c.onpointercancel=e=>P.delete(e.pointerId);
+  c.addEventListener('wheel',e=>{e.preventDefault();sc(Math.exp(-e.deltaY/400),e.offsetX,e.offsetY);drawMap();},{passive:false}); }
+$('back').onclick=()=>{ V=null; show('home'); list(); };
+$('ren').onclick=()=>{ $('rf').hidden=!$('rf').hidden; $('rn').value=V.rd.name; if(!$('rf').hidden) $('rn').focus(); };
+$('rf').onsubmit=async e=>{ e.preventDefault(); const n=$('rn').value.trim(); if(n){ V.rd.name=n; await put('roads',V.rd); $('vn').textContent=n; } $('rf').hidden=true; };
+let arm=0; $('del').onclick=async()=>{ if(Date.now()-arm>4000){ arm=Date.now(); $('del').textContent='Tocca ancora: elimina il passaggio'; setTimeout(()=>{$('del').textContent='Elimina';},4000); return; } arm=0; $('del').textContent='Elimina'; const id=cur().id,rd=V.rd; await del('runs',id); if(V.A.length===1){ await del('roads',rd.id); V=null; show('home'); list(); } else { V.A.splice(V.k,1); setRun(0); } };
+$('exp').onclick=async()=>{ const rec=(await all('runs')).find(r=>r.id===cur().id), f=new File([JSON.stringify({app:'curve',v:1,t0:rec.t0,demo:rec.demo,raw:rec.raw})],'guida-'+new Date(rec.t0).toLocaleDateString('sv')+'.json',{type:'application/json'}); try{ if(navigator.canShare&&navigator.canShare({files:[f]})) return await navigator.share({files:[f]}); }catch(e){ if(e.name==='AbortError') return; } const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3); };
+$('imp').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; try{ const d=JSON.parse(await f.text()); if(d.app!=='curve'||!Array.isArray(d.raw?.gps)) throw 0; await save({id:uid(),t0:+d.t0||Date.now(),gps:d.raw.gps,imu:d.raw.imu||[]},{demo:!!d.demo}); }catch(x){ msg('Questo file non è un\'esportazione di Traccia curve.'); } };
+async function demo(){ for(const r of await all('runs')) if(r.demo) await del('runs',r.id); for(const r of await all('roads')) if(r.demo) await del('roads',r.id); const now=Date.now(); for(const [i,p] of [1,.96,1.03].entries()){ const s=Core.simulate([1,3,2][i],p); await save({id:uid()+i,t0:now-(2-i)*864e5,gps:s.gps,imu:s.imu},{demo:true,quiet:true}); } msg(''); await list(); }
+$('demo').onclick=demo; $('rec').onclick=start;
+{ const b=$('stop'); let t=0; const off=()=>{b.classList.remove('h');clearTimeout(t);}; b.onpointerdown=()=>{b.classList.add('h');t=setTimeout(()=>{off();stop();},1200);}; b.onpointerup=b.onpointercancel=b.onpointerleave=off; b.oncontextmenu=e=>e.preventDefault(); }
+let rz; addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{ if(V){V.box=V.corner==null?null:V.box;draw();document.querySelectorAll('.strip').forEach(strip);} },120);});
+(async()=>{ await open(); try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}
+  const L=await all('live'); // guide interrotte da una chiusura improvvisa
+  for(const id of new Set(L.map(p=>p.run))){ const ps=L.filter(p=>p.run===id).sort((a,b)=>a.id<b.id?-1:1); await save({id,t0:ps[0].t0,gps:ps.flatMap(p=>p.gps),imu:ps.flatMap(p=>p.imu)}); }
+  if(!(await all('runs')).length) await demo(); else await list();
+  if('serviceWorker' in navigator&&location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+  document.fonts&&document.fonts.ready.then(draw); })();
+}
+</script>
+</body></html>
